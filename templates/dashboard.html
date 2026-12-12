@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>SIEM — Hybrid PQC System</title>
+<style>
+ body{font-family:Arial,sans-serif;background:#141414;color:#eee;margin:20px}
+ h1{color:#0f0}
+ .card{background:#222;padding:16px;border-radius:8px;margin:12px 0}
+ table{border-collapse:collapse;width:100%}
+ th,td{border:1px solid #444;padding:7px;text-align:left;font-size:14px}
+ th{background:#333}
+ .alert{padding:8px;margin:4px 0;border-radius:4px;background:#b00}
+ .warn{padding:8px;margin:4px 0;border-radius:4px;background:#b60}
+ .ok{color:#0c0}.bad{color:#f55}
+</style>
+</head>
+<body>
+<h1>🛡 SIEM Dashboard (реальная телеметрия)</h1>
+
+<div class="card">
+ <h2>📊 Метрики узлов (latency / errors / CPU — по факту)</h2>
+ <table id="t"><thead><tr>
+  <th>Node</th><th>OS</th><th>Avg Lat (ms)</th><th>Peak Lat (ms)</th>
+  <th>Errors</th><th>Anomalies</th></tr></thead><tbody></tbody></table>
+</div>
+
+<div class="card">
+ <h2>🚨 Инциденты (реальные события)</h2>
+ <div id="inc"></div>
+</div>
+
+<script>
+async function load(){
+ const m = await (await fetch('/api/metrics')).json();
+ const tb = document.querySelector('#t tbody'); tb.innerHTML='';
+ m.forEach(r=>{
+   const latCls = r.peak_lat>500?'bad':(r.peak_lat>200?'':'ok');
+   tb.innerHTML+=`<tr><td>${r.node_id}</td><td>${r.os_type}</td>
+     <td>${r.avg_lat}</td><td class="${latCls}">${r.peak_lat}</td>
+     <td>${r.errors}</td><td>${r.anomalies}</td></tr>`;
+ });
+ const inc = await (await fetch('/api/incidents')).json();
+ const el = document.getElementById('inc'); el.innerHTML='';
+ inc.forEach(i=>{
+   const cls = i.severity==='CRITICAL'?'alert':'warn';
+   el.innerHTML+=`<div class="${cls}">[${i.severity}] ${i.attack_vector} | node ${i.node_id}: ${i.description}</div>`;
+ });
+}
+setInterval(load,2000); load();
+</script>
+</body>
+</html>

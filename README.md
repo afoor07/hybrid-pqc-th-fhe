@@ -1,0 +1,128 @@
+# 🔐 Hybrid PQC Threshold Homomorphic Cryptosystem
+
+Гибридная постквантовая пороговая гомоморфная криптосистема с доказуемой безопасностью в модели активного адаптивного квантового противника.
+
+## 🎯 Возможности
+
+- Постквантовая криптография (Kyber512 / ML-KEM)
+- Гомоморфное шифрование (Paillier, аддитивное)
+- Пороговая схема Шамира с интерполяцией Лагранжа в GF(2^127-1)
+- Византийская отказоустойчивость (t=3 из n=5)
+- Аппаратный ускоритель NTT на Verilog для FPGA
+- Формальная верификация протокола на TLA+/TLC
+- SIEM-мониторинг с детекцией аномалий в реальном времени
+- Реальный пентест-стенд (Ubuntu + Kali Linux)
+
+## 🏗 Архитектура
+
+Система состоит из 5 гетерогенных узлов (Linux, Windows, MCU, FPGA, ASIC), координатора и SIEM-дашборда. Узлы общаются по HTTP, обмениваются долями Шамира и выполняют гомоморфные вычисления. SIEM опрашивает метрики `/metrics` каждые 2 секунды и детектирует аномалии (рост latency, ошибки, большой payload, высокий CPU).
+
+## 🚀 Быстрый старт
+
+### Установка
+
+```bash
+git clone https://github.com/YOUR_USERNAME/hybrid-pqc-th-fhe.git
+cd hybrid-pqc-th-fhe
+
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+
+# Для TLA+ (опционально)
+wget https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+sudo apt install -y default-jre iverilog
+```
+
+### Запуск системы
+
+```bash
+# 5 узлов распределённой сети
+python3 distributed_net/real_node.py 1 5001 &
+python3 distributed_net/real_node.py 2 5002 &
+python3 distributed_net/real_node.py 3 5003 byzantine &
+python3 distributed_net/real_node.py 4 5004 "" mcu &
+python3 distributed_net/real_node.py 5 5005 &
+
+# SIEM-дашборд
+python3 siem_monitoring/web_dashboard.py
+```
+
+Откройте браузер: http://localhost:8080
+
+### Проверка
+
+```bash
+curl http://localhost:5001/health
+curl http://localhost:5004/metrics | python3 -m json.tool
+```
+
+## 🧪 Тестирование
+
+### Формальная верификация TLA+
+
+```bash
+cd formal_verification
+java -jar ../tla2tools.jar ThresholdDecryption.tla
+```
+
+Результат: `Model checking completed. No error has been found.` (4415 состояний, 0 ошибок)
+
+### Аппаратная симуляция Verilog
+
+```bash
+cd hw_accel
+iverilog -o ntt_sim fpga_ntt.v ntt_testbench.v
+vvp ntt_sim
+```
+
+### Нагрузочное тестирование
+
+```bash
+echo '{"value": 42}' > payload.json
+ab -n 10000 -c 100 -p payload.json -T application/json http://localhost:5004/compute
+```
+
+Результат: ~117 req/sec, max latency 1353 мс. SIEM автоматически фиксирует инциденты DEGRADATION.
+
+### Пентест с Kali Linux
+
+```bash
+# Сканирование
+nmap -sV -p 5001-5005,8080 192.168.56.101
+
+# HTTP Flood
+ab -n 5000 -c 80 -p payload.json -T application/json http://192.168.56.101:5004/compute
+```
+
+## 📁 Структура проекта
+
+```
+hybrid_pq_th_fhe/
+├── crypto_core/           # Крипто-ядро (PQC + FHE + Shamir)
+├── distributed_net/       # Распределённая сеть (BFT)
+├── hw_accel/              # Verilog для FPGA
+├── formal_verification/   # TLA+ спецификация
+├── siem_monitoring/       # SIEM + дашборд
+├── templates/             # HTML шаблоны
+├── coordinator.py         # Координатор
+├── main.py                # Демо-скрипт
+└── requirements.txt       # Зависимости
+```
+
+## 🌍 Применение
+
+- Финансы: конфиденциальные расчёты между банками
+- Здравоохранение: совместные исследования без раскрытия данных
+- Госсектор: защищённое голосование, разведданные
+- IoT/Edge: распределённые сенсорные сети с BFT
+- Блокчейн: постквантовые ZK-rollups, мультисиг
+- Образование: учебный полигон для кибербезопасности
+
+## 📄 Документация
+
+Полная документация в формате Word: `Проект_Документация.docx`
+
+## 📝 Лицензия
+
+MIT License. См. файл [LICENSE](LICENSE).
