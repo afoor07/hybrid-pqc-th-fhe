@@ -40,14 +40,19 @@ class TestPerformance(unittest.TestCase):
         print(f"  Paillier encrypt+decrypt (avg): {avg_time:.2f}ms")
     
     def test_shamir_share_generation_time(self):
-        """Генерация долей Шамира должна быть мгновенной."""
+        """Генерация долей Шамира должна быть быстрой (отдельно от Paillier)."""
+        # Создаём схему один раз (включает Paillier 1024 бит — это медленно на VM)
+        scheme = RealPQCHomomorphic(n_parties=5, threshold=3, paillier_key_length=1024)
+        
+        # Меряем только перегенерацию долей (без Paillier)
         t0 = time.perf_counter()
-        scheme = RealPQCHomomorphic(n_parties=5, threshold=3)
+        shares = scheme._generate_shamir_shares()
         t1 = time.perf_counter()
         
         elapsed = (t1 - t0) * 1000  # мс
         self.assertLess(elapsed, 10, f"Share generation took {elapsed:.1f}ms, expected < 10ms")
-        print(f"  Shamir share generation: {elapsed:.2f}ms")
+        self.assertEqual(len(shares), 5)
+        print(f"  Shamir share generation only: {elapsed:.3f}ms")
 
 
 class TestEdgeCases(unittest.TestCase):

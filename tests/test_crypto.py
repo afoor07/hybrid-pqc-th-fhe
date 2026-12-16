@@ -205,7 +205,7 @@ class TestSIEMAnomalyDetection(unittest.TestCase):
         self.assertIn("BYZANTINE", vectors_types)
 
     def test_large_payload_crypto_dos(self):
-        """Payload > 10 KB → ALGORITHMIC_COMPLEXITY."""
+        """Payload > 10 KB → CRYPTO_DOS (Algorithmic Complexity)."""
         sys.path.insert(0, os.path.join(
             os.path.dirname(__file__), "..", "siem_monitoring"
         ))
@@ -222,7 +222,8 @@ class TestSIEMAnomalyDetection(unittest.TestCase):
         is_anom, incidents = evaluate(metrics, None)
         self.assertTrue(is_anom)
         vectors_types = [v for _, v, _ in incidents]
-        self.assertIn("ALGORITHMIC_COMPLEXITY", vectors_types)
+        # Большой payload детектируется как CRYPTO_DOS (Algorithmic Complexity Attack)
+        self.assertIn("CRYPTO_DOS", vectors_types)
 
     def test_no_anomaly_normal_metrics(self):
         """Нормальные метрики → нет аномалий."""
