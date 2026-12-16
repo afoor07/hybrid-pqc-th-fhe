@@ -33,6 +33,8 @@ env/
 *.swp
 *.swo
 *~
+
+# OS
 .DS_Store
 Thumbs.db
 
@@ -53,7 +55,7 @@ mitm_log.txt
 *.out
 *.tex
 
-# JAR файлы (слишком большие для git)
+# JAR files (too large for git)
 tla2tools.jar
 tla2tools.jar.1
 tla2tools.jar.2
@@ -61,6 +63,14 @@ tla2tools.jar.2
 
 # Payload files
 payload.json
+/tmp/payload.json
 
-# OS
-.DS_Store
+# Artifacts
+artifacts/
+*.vcd
+ntt_sim
+
+# Coverage
+.coverage
+htmlcov/
+.pytest_cache/
