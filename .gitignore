@@ -74,3 +74,4 @@ ntt_sim
 .coverage
 htmlcov/
 .pytest_cache/
+*.db-journal
