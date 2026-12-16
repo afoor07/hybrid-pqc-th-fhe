@@ -75,3 +75,4 @@ ntt_sim
 htmlcov/
 .pytest_cache/
 *.db-journal
+.github/workflows/ci.yml
