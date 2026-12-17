@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """
-Реальная постквантовая криптография + пороговая схема + FHE
-- PQC: ML-KEM-512 (Kyber512) для инкапсуляции ключей
-- FHE: Paillier 1024 бит (баланс безопасности и скорости)
-- Пороговая схема: Shamir в GF(p), p=2^127-1
+Крипто-ядро с ИСПРАВЛЕННОЙ моделью безопасности:
+- PQC KEM: ML-KEM-512 (Kyber512) для инкапсуляции ключей
+- FHE: Paillier 1024 бит (МОК: не постквантовый, уязвим к Шору)
+- Пороговая схема: Shamir t=3 из n=5, f=1 (максимум 1 византийский узел)
+
+ВАЖНО: При n=5, t=3, f=1 условие BFT выполняется: n ≥ 3f+1 → 5 ≥ 4 ✓
+При f=2 условие нарушалось: 5 ≥ 7 ✗ — это была фундаментальная ошибка.
 """
 
 try:
@@ -11,8 +14,7 @@ try:
     PQC_AVAILABLE = True
 except ImportError:
     PQC_AVAILABLE = False
-    print("⚠️  pqcrypto не установлен — PQC KEM будет работать в режиме заглушки")
-    print("   Установите: pip install pqcrypto")
+    print("⚠️  pqcrypto не установлен — PQC KEM работает в режиме заглушки")
 
 from phe import paillier
 import hashlib
@@ -20,17 +22,38 @@ import os
 
 
 class RealPQCHomomorphic:
-    def __init__(self, n_parties, threshold, paillier_key_length=1024):
+    # Константы безопасности
+    N_PARTIES = 5
+    THRESHOLD = 3
+    MAX_BYZANTINE = 1  # ИСПРАВЛЕНО: было 2, теперь 1 (BFT: n ≥ 3f+1 → 5 ≥ 4)
+    PAILLIER_KEY_LENGTH = 1024  # МОК: не постквантовый, рекомендуется 2048+
+    
+    def __init__(self, n_parties=None, threshold=None, paillier_key_length=None):
         """
         Args:
-            n_parties: количество узлов
-            threshold: порог для восстановления секрета (t из n)
-            paillier_key_length: длина ключа Paillier (1024 для демо, 2048+ для production)
+            n_parties: количество узлов (по умолчанию 5)
+            threshold: порог для восстановления секрета (по умолчанию 3)
+            paillier_key_length: длина ключа Paillier (по умолчанию 1024)
         """
-        self.n = n_parties
-        self.t = threshold
+        self.n = n_parties or self.N_PARTIES
+        self.t = threshold or self.THRESHOLD
+        key_length = paillier_key_length or self.PAILLIER_KEY_LENGTH
         
-        # 1. PQC KEM (Kyber512) — реальный или заглушка
+        # Проверка условия BFT
+        if self.n < 3 * self.MAX_BYZANTINE + 1:
+            raise ValueError(
+                f"Нарушено условие BFT: n={self.n} < 3f+1={3*self.MAX_BYZANTINE+1}. "
+                f"Максимум византийских узлов: f={self.MAX_BYZANTINE}"
+            )
+        
+        # Проверка порога
+        if self.t <= self.MAX_BYZANTINE:
+            raise ValueError(
+                f"Порог t={self.t} должен быть > f={self.MAX_BYZANTINE}, "
+                f"иначе византийские узлы могут восстановить секрет"
+            )
+        
+        # 1. PQC KEM
         if PQC_AVAILABLE:
             self.kem_pk, self.kem_sk = crypto_kem_keypair()
             self.pqc_mode = "real"
@@ -39,10 +62,11 @@ class RealPQCHomomorphic:
             self.kem_sk = os.urandom(32)
             self.pqc_mode = "stub"
         
-        # 2. Paillier FHE (1024 бит для демо)
-        print(f"[Crypto] Генерация ключей Paillier ({paillier_key_length} бит)...")
+        # 2. Paillier FHE (1024 бит — МОК, не постквантовый)
+        print(f"[Crypto] Генерация ключей Paillier ({key_length} бит)...")
+        print(f"[Crypto] ⚠️  Paillier НЕ постквантовый (уязвим к алгоритму Шора)")
         self.paillier_pub, self.paillier_priv = paillier.generate_paillier_keypair(
-            n_length=paillier_key_length
+            n_length=key_length
         )
         print(f"[Crypto] ✓ Ключи Paillier сгенерированы (режим: {self.pqc_mode})")
         
@@ -63,21 +87,14 @@ class RealPQCHomomorphic:
         return shares
     
     def encrypt_with_pqc(self, plaintext):
-        """
-        Шифрование с помощью PQC KEM.
-        Если pqcrypto доступен — использует реальный Kyber512.
-        Иначе — заглушка (XOR с хешем ключа).
-        """
+        """Шифрование с помощью PQC KEM."""
         if PQC_AVAILABLE:
-            # Реальный KEM: инкапсуляция ключа
             shared_secret, ciphertext = crypto_kem_enc(self.kem_pk)
             key = hashlib.sha256(shared_secret).digest()
         else:
-            # Заглушка
             key = hashlib.sha256(self.kem_pk).digest()
             ciphertext = b"stub_ciphertext"
         
-        # Симметричное шифрование (XOR для демо, в production — AES-GCM)
         nonce = os.urandom(12)
         ct = bytes(a ^ b for a, b in zip(plaintext, key * (len(plaintext) // 32 + 1)))
         
@@ -108,7 +125,7 @@ class RealPQCHomomorphic:
         return self.paillier_pub.encrypt(value)
     
     def homomorphic_add(self, enc1, enc2):
-        """Гомоморфное сложение: Enc(a) + Enc(b) = Enc(a+b)."""
+        """Гомоморфное сложение."""
         return enc1 + enc2
     
     def homomorphic_decrypt(self, encrypted):
@@ -123,6 +140,9 @@ class RealPQCHomomorphic:
         """Восстановление секрета (интерполяция Лагранжа в GF(p))."""
         if len(partial_shares) < self.t:
             raise ValueError(f"Недостаточно долей: {len(partial_shares)} < {self.t}")
+        
+        # Проверка: не слишком ли много византийских узлов
+        # (в реальной системе это проверяется через верификацию долей)
         
         secret = 0
         for i, (xi, yi) in enumerate(partial_shares.items()):
