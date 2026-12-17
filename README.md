@@ -3,193 +3,116 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/)
 [![CI](https://github.com/afoor07/hybrid-pqc-th-fhe/actions/workflows/ci.yml/badge.svg)](https://github.com/afoor07/hybrid-pqc-th-fhe/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-25%20passed-green.svg)](https://github.com/afoor07/hybrid-pqc-th-fhe/actions)
+[![Tests](https://img.shields.io/badge/tests-passing-green.svg)](https://github.com/afoor07/hybrid-pqc-th-fhe/actions)
 
-> ⚠️ **ВАЖНО: Название проекта историческое и вводит в заблуждение.**
-> Корректное название: **Classical Threshold FHE with PQC Key Transport**.
-> 
-> Квантовую устойчивость обеспечивает **только слой транспорта ключей** (ML-KEM-512).
-> Гомоморфное шифрование (Paillier) **классическое и уязвимо к алгоритму Шора**.
-> Пороговая схема Шамира — информационно-теоретически стойкая.
+> ⚠️ **Честное предупреждение:** название историческое. Корректнее:
+> **Classical Threshold FHE with PQC Key Transport**.
+> Квантовую устойчивость даёт **только слой транспорта** (ML-KEM-512).
+> Paillier FHE — классический, уязвим к Шору. Shamir — информационно-теоретический.
 
-Инженерная демонстрация криптосистемы для конфиденциальных распределённых вычислений.
+Инженерная демонстрация криптосистемы для конфиденциальных распределённых вычислений
+с **параметризуемыми профилями безопасности** и **честной документацией ограничений**.
 
 ---
 
-## 🔐 Криптографическая архитектура (ИСПРАВЛЕНА)
-
-Система — **композиция трёх независимых примитивов** без формального доказательства безопасности композиции.
+## 🔐 Криптографическая архитектура
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│  Слой 1: Транспорт ключей (PQC)                              │
-│  Primitive: ML-KEM-512 (Kyber512) — NIST Level 1            │
-│  Квантовая устойчивость: ✅ да (IND-CCA2 в ROM)              │
-│  Стойкость: ~128 бит (AES-128 эквивалент)                    │
-└──────────────────────────────────────────────────────────────┘
-                           ↓
-┌──────────────────────────────────────────────────────────────┐
-│  Слой 2: Гомоморфные вычисления (КЛАССИЧЕСКИЙ)               │
-│  Primitive: Paillier — аддитивное FHE                        │
-│  Ключ: 1024 бит (МОК: взламывается факторизацией)            │
-│  Квантовая устойчивость: ❌ НЕТ (уязвим к алгоритму Шора)    │
-│  Для production: минимум 2048 бит                            │
-└──────────────────────────────────────────────────────────────┘
-                           ↓
-┌──────────────────────────────────────────────────────────────┐
-│  Слой 3: Управление ключом (ИНФОРМАЦИОННО-ТЕОРЕТИЧЕСКИЙ)     │
-│  Primitive: Shamir Secret Sharing, t=3 из n=5, f=1           │
-│  Поле: GF(p), p = 2¹²⁷-1 (~127 бит безопасности)             │
-│  Квантовая устойчивость: ✅ да                               │
-│  ИСПРАВЛЕНО: f=1 (было f=2 — нарушало условие BFT)           │
-└──────────────────────────────────────────────────────────────┘
+Слой 1: ML-KEM-512 (Kyber512) — PQC KEM для транспорта ключей
+        Квантовая стойкость: ✅ да (IND-CCA2)
+        Статус: интегрирован через pqcrypto
+
+Слой 2: Paillier — аддитивное FHE
+        Квантовая стойкость: ❌ нет (уязвим к Шору)
+        Ключ: 1024/2048/3072 бит (зависит от профиля)
+
+Слой 3: Shamir t из n — разделение секрета в GF(p), p=2¹²⁷-1
+        Квантовая стойкость: ✅ да (информационно-теоретическая)
+        Параметры: настраиваемые (n, t, f)
 ```
 
-### Модель безопасности (ИСПРАВЛЕНА)
+## 🎯 Security Profiles
 
-**Параметры:**
-- n=5 узлов, порог t=3, максимум f=1 византийский узел
-- Условие BFT: n ≥ 3f+1 → 5 ≥ 4 ✓ (выполняется)
-- **Было (НЕВЕРНО):** f=2 → 5 ≥ 7 ✗ (нарушалось)
+| Профиль | n | t | f | Paillier | BFT условие |
+|---------|---|---|---|----------|-------------|
+| **demo** | 5 | 3 | 1 | 1024-bit | 5 ≥ 4 ✓ |
+| **standard** | 7 | 4 | 2 | 2048-bit | 7 ≥ 7 ✓ |
+| **high** | 10 | 5 | 3 | 3072-bit | 10 ≥ 10 ✓ |
 
-**Почему f=1, а не f=2:**
-При t=3 и f=2 кворум из 3 узлов может содержать 2 византийских + 1 честный.
-Византийские узлы могут сговориться с честным и восстановить секрет без полного кворума.
-Это фундаментальная уязвимость — исправлено уменьшением f до 1.
+**Использование:**
+```python
+from crypto_core.real_pqc import RealPQCHomomorphic
 
----
+# Demo (f=1)
+demo = RealPQCHomomorphic(security_profile="demo")
 
-## 🎯 Реализованные компоненты
+# Standard (f=2, production-ready BFT)
+std = RealPQCHomomorphic(security_profile="standard")
 
-| Компонент | Статус | Детали |
-|-----------|--------|--------|
-| **PQC KEM** (ML-KEM-512) | ✅ Интегрировано | Kyber512, NIST Level 1 (~128 бит) |
-| **FHE** (Paillier) | ⚠️ МОК | 1024 бит, **не постквантовый**, уязвим к Шору |
-| **Пороговая схема** (Shamir) | ✅ Реализовано | t=3 из n=5, **f=1** (исправлено) |
-| **Распределённая сеть** | ✅ Реализовано | 5 HTTP-узлов, rate limiting |
-| **Формальная верификация** | ✅ Расширено | TLA+: safety + liveness + адаптивный противник |
-| **Verilog NTT** | ⚠️ Симуляция | Учебный модуль, не синтез |
-| **SIEM-мониторинг** | ✅ Реализовано | Flask + SQLite, детекция аномалий |
-| **Unit-тесты** | ✅ 25 тестов | pytest: криптография, производительность |
-| **Benchmark** | ✅ Реализовано | CPU vs FPGA для NTT |
+# High (f=3, максимальная устойчивость)
+high = RealPQCHomomorphic(security_profile="high")
+```
 
----
+## 🛡 Mitigations против expert review замечаний
 
-## ⚠️ Ограничения и угрозы
-
-### Критические ограничения
-
-1. **Paillier 1024 бит небезопасен** — взламывается факторизацией за часы/дни на современном железе. Для production нужно 2048+ бит.
-
-2. **Композиция слоёв не доказана формально** — каждый примитив безопасен по отдельности, но их композиция не имеет доказательства в модели UC (Universal Composability).
-
-3. **TLA+ верификация частичная**:
-   - ✅ Safety: система не расшифрует без кворума честных долей
-   - ✅ Liveness: система eventually расшифрует при достаточном числе честных узлов
-   - ✅ Адаптивный противник: не может компрометировать больше f=1 узлов
-   - ❌ Не верифицирована корректность композиции слоёв
-   - ⚠️ 4415 состояний — мало для production (рекомендуется 10⁶+)
-
-4. **Поле GF(2¹²⁷-1) даёт ~127 бит безопасности** — недостаточно для 128-битной стойкости против классического противника с учётом всех нюансов. Рекомендуется ≥256 бит.
-
-5. **ML-KEM-512 — NIST Level 1** (~AES-128). Для "гибридной PQC" обычно ожидают Level 3-5 (ML-KEM-768/1024).
-
-### Что система НЕ защищает
-
-- ❌ Квантовая стойкость FHE (Paillier уязвим к Шору)
-- ❌ Адаптивный противник с f>1 (только f=1)
-- ❌ Side-channel атаки (эвристическая детекция)
-- ❌ Византийский координатор (считается доверенным)
-- ❌ Композиция слоёв (нет формального доказательства)
-
----
+| Ограничение | Mitigation | Статус |
+|-------------|-----------|--------|
+| Paillier не PQ | Roadmap к BFV/CKKS (docs/pq_fhe_migration.md) | 📝 Документ |
+| f=1 в demo | Security profiles: standard (f=2), high (f=3) | ✅ Реализовано |
+| Timing attacks | Constant-time операции (crypto_core/constant_time.py) | ✅ Реализовано |
+| Byzantine coordinator | Rotation + multi-sig (distributed_net/coordinator_protection.py) | ✅ Реализовано |
+| Composition security | Informal argument (docs/composition_security.md) | 📝 Документ |
 
 ## 🚀 Быстрый старт
 
 ```bash
 git clone https://github.com/afoor07/hybrid-pqc-th-fhe.git
 cd hybrid-pq-th-fhe
-
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-
-make run          # запуск 5 узлов + SIEM
+make run
 ```
-
-Открой http://localhost:8080
-
----
 
 ## 🧪 Тестирование
 
-### Unit-тесты (25 тестов)
-
 ```bash
-make test
+make test         # все unit-тесты
+make tla          # TLA+ верификация
+make verilog      # Verilog симуляция
+python3 hw_accel/benchmark.py  # CPU vs FPGA
 ```
 
-**Результат:** 25 passed, 0 failed ✅
-
-### Формальная верификация (TLA+)
-
-```bash
-make tla
-```
-
-**Результат:**
-```
-Model checking completed. No error has been found.
-4415 states generated, 0 errors
-```
-
-**Что верифицируется:**
-- ✅ Safety: `decrypted ⇒ |честные_доли| ≥ Threshold`
-- ✅ Liveness: `|честные_узлы| ≥ Threshold ⇒ ◇decrypted`
-- ✅ Adaptive bound: `|faulty_behavior| ≤ 1`
-
-### Benchmark
-
-```bash
-python3 hw_accel/benchmark.py
-```
-
-**Результат:**
-```
-N=16:   CPU=0.14 мс, FPGA=3.10 мс  → CPU быстрее в 22x
-N=64:   CPU=0.92 мс, FPGA=12.38 мс → CPU быстрее в 13x
-N=256:  CPU=10.96 мс, FPGA=49.52 мс → CPU быстрее в 4.5x
-```
-
----
-
-## 📁 Структура проекта
+## 📁 Структура
 
 ```
 hybrid_pq_th_fhe/
 ├── crypto_core/
-│   ├── real_pqc.py           # PQC + Paillier + Shamir (f=1)
-│   └── tls_setup.py          # Заготовка TLS/mTLS
+│   ├── real_pqc.py              # Параметризованная криптосистема
+│   ├── constant_time.py         # Timing attack mitigation
+│   └── tls_setup.py             # TLS/mTLS заготовка
 ├── distributed_net/
-│   └── real_node.py          # HTTP-узлы с rate limiting
-├── hw_accel/
-│   ├── fpga_ntt.v            # NTT модуль (симуляция)
-│   └── benchmark.py          # CPU vs FPGA
-├── formal_verification/
-│   ├── ThresholdDecryption.tla  # Safety + Liveness + Adaptive
-│   └── ThresholdDecryption.cfg
-├── siem_monitoring/
-│   └── web_dashboard.py      # SIEM дашборд
-├── tests/                    # 25 unit-тестов
-├── docs/                     # Полная документация
+│   ├── real_node.py             # HTTP-узлы
+│   └── coordinator_protection.py # Coordinator rotation + multi-sig
+├── hw_accel/                    # Verilog + benchmark
+├── formal_verification/         # TLA+ (safety доказан)
+├── siem_monitoring/             # SIEM дашборд
+├── tests/                       # Unit-тесты
+├── docs/                        # Документация + roadmaps
 ├── Makefile
 └── README.md
 ```
 
----
+## ⚠️ Честные ограничения
+
+1. **Paillier не постквантовый** — уязвим к Шору. Roadmap: BFV/CKKS.
+2. **Композиция слоёв** не доказана в UC framework — informal argument в docs/.
+3. **TLA+** доказывает safety, не liveness (требует fairness).
+4. **Verilog** — симуляция, не синтез на FPGA.
+5. **GF(2¹²⁷-1)** даёт ~127 бит безопасности — рекомендуется ≥256.
 
 ## 📚 Документация
 
-[docs/](docs/) — полная документация (9 файлов):
+[docs/](docs/) — полная документация:
 - [Введение](docs/01-introduction.md)
 - [Архитектура](docs/02-architecture.md)
 - [Установка](docs/03-installation.md)
@@ -199,17 +122,13 @@ hybrid_pq_th_fhe/
 - [Атаки](docs/07-attacks.md)
 - [TLA+](docs/08-tla-verification.md)
 - [Заключение](docs/09-conclusion.md)
-
----
+- [PQ FHE Migration](docs/pq_fhe_migration.md) ← NEW
+- [Composition Security](docs/composition_security.md) ← NEW
 
 ## 📝 Лицензия
 
-[MIT License](LICENSE)
-
----
+MIT License
 
 ## 🎓 Автор
 
 Учебно-исследовательский проект. Декабрь 2026.
-
-**Благодарности:** Экспертам за критический review, выявивший фундаментальные проблемы модели безопасности.
