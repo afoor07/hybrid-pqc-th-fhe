@@ -76,3 +76,16 @@ htmlcov/
 .pytest_cache/
 *.db-journal
 .github/workflows/ci.yml
+__pycache__/
+*.pyc
+*.db
+*.db-journal
+venv/
+.pytest_cache/
+__pycache__/
+*.pyc
+*.db
+*.db-journal
+venv/
+.pytest_cache/
+.vulture/
